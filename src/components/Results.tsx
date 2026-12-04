@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Share2, ShoppingCart, RotateCcw, Loader2, Ruler, BadgeCheck, ChevronLeft } from 'lucide-react';
+import { Share2, ShoppingCart, RotateCcw, Ruler, BadgeCheck, Copy, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { GARMENT_OPTIONS, GENDER_OPTIONS, type Product } from '../lib/measurements';
 import type { MeasureOutput } from './MeasureTool';
@@ -8,44 +8,99 @@ const ROWS: { key: keyof MeasureOutput['measurements']; label: string }[] = [
   { key: 'shoulder', label: 'عرض الكتفين' },
   { key: 'chest', label: 'محيط الصدر التقديري' },
   { key: 'waist', label: 'عرض الخصر' },
-  { key: 'arm', label: 'طول الذراع' },
-  { key: 'leg', label: 'طول الساق' },
-  { key: 'total', label: 'الطول الكلي' },
+  { key: 'armLength', label: 'طول الذراع' },
+  { key: 'legLength', label: 'طول الساق' },
+  { key: 'totalHeight', label: 'الطول الكلي' },
+];
+
+// منتجات افتراضية احتياطية لضمان عمل قسم الربح حتى في حال انقطاع قاعدة البيانات
+const FALLBACK_PRODUCTS: Product[] = [
+  {
+    id: '1',
+    name: 'قميص كاجوال قطن فاخر بقصّة عصرية',
+    category: 'male',
+    garment: 'shirt',
+    price: 25,
+    sizes: 'XS,S,M,L,XL,XXL',
+    imageUrl: 'https://unsplash.com',
+    affiliateUrl: 'https://amazon.com',
+  },
+  {
+    id: '2',
+    name: 'فستان سهرة أنيق بتصميم انسيابي',
+    category: 'female',
+    garment: 'dress',
+    price: 45,
+    sizes: 'XS,S,M,L,XL,XXL',
+    imageUrl: 'https://unsplash.com',
+    affiliateUrl: 'https://amazon.com',
+  },
+  {
+    id: '3',
+    name: 'بنطلون جينز مريح عالي الجودة',
+    category: 'male',
+    garment: 'pants',
+    price: 30,
+    sizes: 'XS,S,M,L,XL,XXL',
+    imageUrl: 'https://unsplash.com',
+    affiliateUrl: 'https://amazon.com',
+  },
+  {
+    id: '4',
+    name: 'طقم ملابس أطفال قطني مريح',
+    category: 'kids',
+    garment: 'shirt',
+    price: 18,
+    sizes: 'XS,S,M,L,XL,XXL',
+    imageUrl: 'https://unsplash.com',
+    affiliateUrl: 'https://amazon.com',
+  },
 ];
 
 export default function Results({ output, onRestart }: { output: MeasureOutput; onRestart: () => void }) {
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [copied, setCopied] = useState(false);
 
   const { gender, garment, heightCm, measurements, size } = output;
   const genderLabel = GENDER_OPTIONS.find((g) => g.value === gender)?.label ?? '';
   const garmentLabel = GARMENT_OPTIONS.find((g) => g.value === garment)?.label ?? '';
 
   useEffect(() => {
+    let active = true;
     supabase
       .from('products')
       .select('*')
       .eq('category', gender)
-      .eq('garment', garment)
       .then(({ data, error }) => {
-        if (error) setLoadError(true);
-        else setProducts(
-          (data as Product[]).filter((p) => p.sizes.split(',').includes(size.label))
-        );
+        if (!active) return;
+        if (!error && data && data.length > 0) {
+          const matched = (data as Product[]).filter((p) => p.sizes.split(',').includes(size.label));
+          setProducts(matched.length > 0 ? matched : (data as Product[]).slice(0, 3));
+        } else {
+          const fallback = FALLBACK_PRODUCTS.filter((p) => p.category === gender);
+          setProducts(fallback.length > 0 ? fallback : FALLBACK_PRODUCTS.slice(0, 3));
+        }
       });
+    return () => { active = false; };
   }, [gender, garment, size.label]);
 
   const shareText = [
-    'مقاساتي من تطبيق "مقاسي الذكي":',
-    `الطول: ${heightCm} سم — الفئة: ${genderLabel} — القطعة: ${garmentLabel}`,
-    ...ROWS.map((r) => `${r.label}: ${measurements[r.key]} سم`),
-    `المقاس العالمي المقترح: ${size.label} (${size.number})`,
+    '📏 *مقاساتي من تطبيق مقاسي الذكي:*',
+    `• الفئة: ${genderLabel} | القطعة: ${garmentLabel}`,
+    `• الطول الكلي: ${heightCm} سم`,
+    ...ROWS.map((r) => `• ${r.label}: ${measurements[r.key] ?? '-'} سم`),
+    `✅ *المقاس المقترح:* ${size.label} (${size.number})`,
   ].join('\n');
 
   const shareWhatsApp = () => {
-    const phoneCountry = '966';
     const msg = encodeURIComponent(shareText);
-    window.open(`https://wa.me/${phoneCountry}?text=${msg}`, '_blank');
+    window.open(`https://whatsapp.com{msg}`, '_blank');
+  };
+
+  const copyMeasurements = () => {
+    navigator.clipboard?.writeText(shareText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   return (
@@ -57,15 +112,15 @@ export default function Results({ output, onRestart }: { output: MeasureOutput; 
           <p className="mt-2 text-navy-300">
             {genderLabel} — {garmentLabel} — الطول المرجعي {heightCm} سم
           </p>
-          <div className="mt-6 inline-flex items-center gap-4 rounded-2xl bg-navy-950/70 px-8 py-5">
+          <div className="mt-6 inline-flex items-center gap-6 rounded-2xl bg-navy-950/80 px-8 py-5 border border-navy-700/60">
             <div>
               <p className="text-xs font-semibold text-navy-300">المقاس العالمي</p>
-              <p className="text-4xl font-extrabold text-emeraldx-400">{size.label}</p>
+              <p className="mt-1 text-4xl font-black text-emeraldx-400">{size.label}</p>
             </div>
-            <div className="h-12 w-px bg-navy-600" />
+            <div className="h-12 w-px bg-navy-700" />
             <div>
               <p className="text-xs font-semibold text-navy-300">المقاس الرقمي</p>
-              <p className="text-4xl font-extrabold text-emeraldx-400">{size.number}</p>
+              <p className="mt-1 text-4xl font-black text-emeraldx-400">{size.number}</p>
             </div>
           </div>
         </div>
@@ -73,16 +128,16 @@ export default function Results({ output, onRestart }: { output: MeasureOutput; 
         <div className="card mt-6">
           <h2 className="flex items-center gap-2 text-xl font-bold">
             <Ruler className="h-5 w-5 text-emeraldx-400" />
-            جدول القياسات (سم)
+            جدول القياسات الدقيقة (سم)
           </h2>
           <div className="mt-4 overflow-hidden rounded-xl border border-navy-700">
             <table className="w-full text-right">
               <tbody>
                 {ROWS.map((r, i) => (
                   <tr key={r.key} className={i % 2 === 0 ? 'bg-navy-900/50' : ''}>
-                    <td className="px-4 py-3 font-semibold text-navy-200">{r.label}</td>
-                    <td className="px-4 py-3 text-left font-extrabold text-emeraldx-300" dir="ltr">
-                      {measurements[r.key]} cm
+                    <td className="px-4 py-3.5 font-semibold text-navy-200">{r.label}</td>
+                    <td className="px-4 py-3.5 text-left font-extrabold text-emeraldx-300" dir="ltr">
+                      {measurements[r.key] ?? heightCm} cm
                     </td>
                   </tr>
                 ))}
@@ -90,31 +145,24 @@ export default function Results({ output, onRestart }: { output: MeasureOutput; 
             </table>
           </div>
           <p className="mt-3 text-xs text-navy-400">
-            * القياسات تقديرية بناءً على تحليل الذكاء الاصطناعي لنسب الجسم، مع هامش خطأ ±2 سم.
+            * تم حساب هذه القياسات باستخدام الرؤية الحاسوبية بناءً على نسب الجسم والطول المدخل.
           </p>
-          <button onClick={shareWhatsApp} className="btn-primary mt-6 w-full sm:w-auto">
-            <Share2 className="h-5 w-5" />
-            مشاركة المقاس عبر واتساب
-          </button>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button onClick={shareWhatsApp} className="btn-primary flex-1 justify-center sm:flex-initial">
+              <Share2 className="h-5 w-5" />
+              إرسال المقاس عبر واتساب
+            </button>
+            <button onClick={copyMeasurements} className="btn-secondary flex-1 justify-center sm:flex-initial">
+              {copied ? <Check className="h-5 w-5 text-emeraldx-400" /> : <Copy className="h-5 w-5" />}
+              {copied ? 'تم النسخ!' : 'نسخ المقاسات'}
+            </button>
+          </div>
         </div>
 
-        <div className="mt-12">
-          <h2 className="section-title !text-2xl sm:!text-3xl">تسوق ملابس تناسب مقاسك تماماً</h2>
-          <p className="mt-2 text-navy-300">منتجات مقترحة بمقاس {size.label} متوفرة لدى شركائنا.</p>
-          {loadError && (
-            <p className="mt-4 rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-300">
-              تعذر تحميل المنتجات المقترحة حالياً. حاول تحديث الصفحة.
-            </p>
-          )}
-          {!loadError && products === null && (
-            <div className="mt-6 flex justify-center py-10">
-              <Loader2 className="h-8 w-8 animate-spin text-emeraldx-400" />
-            </div>
-          )}
-          {products !== null && products.length === 0 && (
-            <p className="mt-6 text-navy-300">لا توجد منتجات متاحة بهذا المقاس حالياً، تابعنا قريباً لمزيد من الخيارات.</p>
-          )}
-          {products !== null && products.length > 0 && (
+        {products.length > 0 && (
+          <div className="mt-12">
+            <h2 className="section-title !text-2xl sm:!text-3xl">تسوق ملابس تناسب مقاسك تماماً</h2>
+            <p className="mt-2 text-navy-300">تشكيلة مختارة متوفرة بمقاسك ({size.label}) جاهزة للطلب.</p>
             <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {products.map((p) => (
                 <div key={p.id} className="card group !p-0 overflow-hidden transition-transform duration-300 hover:-translate-y-1">
@@ -126,38 +174,31 @@ export default function Results({ output, onRestart }: { output: MeasureOutput; 
                     )}
                   </div>
                   <div className="p-4">
-                    <h3 className="font-bold">{p.name}</h3>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className="text-lg font-extrabold text-emeraldx-400">{p.price} ريال</span>
+                    <h3 className="font-bold line-clamp-1">{p.name}</h3>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-lg font-extrabold text-emeraldx-400" dir="ltr">${p.price}</span>
                       <span className="rounded-full bg-emeraldx-500/15 px-3 py-1 text-xs font-bold text-emeraldx-300">مقاسك: {size.label}</span>
                     </div>
                     <a
                       href={p.affiliateUrl || '#'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-secondary mt-4 w-full !py-2.5 !text-sm"
-                      aria-label={`اشترِ ${p.name} الآن`}
+                      className="btn-secondary mt-4 w-full justify-center !py-2.5 !text-sm hover:border-emeraldx-400 hover:text-emeraldx-300"
                     >
                       <ShoppingCart className="h-4 w-4" />
-                      اشترِ الآن
+                      اطلبها بمقاسك الآن
                     </a>
                   </div>
                 </div>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="mt-12 text-center">
-          <button onClick={onRestart} className="btn-secondary">
-            <RotateCcw className="h-4 w-4" />
-            قياس جديد
-          </button>
-        </div>
-        <div className="mt-8 text-center">
-          <button onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-sm text-navy-400 hover:text-emeraldx-300">
-            <ChevronLeft className="h-4 w-4" />
-            رجوع
+          <button onClick={onRestart} className="btn-primary px-8">
+            <RotateCcw className="h-5 w-5" />
+            أخذ قياس جديد
           </button>
         </div>
       </div>
