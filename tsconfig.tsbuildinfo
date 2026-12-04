@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/Landing.tsx","./src/components/MeasureTool.tsx","./src/components/Navbar.tsx","./src/components/PartnerForm.tsx","./src/components/PartnerPlans.tsx","./src/components/Results.tsx","./src/lib/measurements.ts","./src/lib/pose.ts","./src/lib/supabase.ts"],"version":"5.9.3"}
